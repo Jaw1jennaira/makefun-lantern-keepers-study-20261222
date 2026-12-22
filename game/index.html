@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Lantern Keeper's Study</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #070a14; overflow: hidden;
+    font-family: Georgia, "Times New Roman", serif; color: #f3e5c3; }
+  #stage { position: relative; width: 100vw; height: 100vh; }
+  canvas#room { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
+  /* ---------- HUD ---------- */
+  #hud { position: absolute; top: 0; left: 0; right: 0; height: 56px;
+    display: flex; align-items: center; gap: 14px; padding: 0 16px;
+    background: linear-gradient(180deg, rgba(8,10,22,.94), rgba(8,10,22,.78) 70%, rgba(8,10,22,0));
+    pointer-events: none; z-index: 5; }
+  #hud h1 { font-size: 25px; letter-spacing: .5px; color: #ffd98a;
+    text-shadow: 0 2px 10px rgba(0,0,0,.9), 0 0 22px rgba(255,170,60,.35); white-space: nowrap; }
+  #hud .sub { font-size: 13px; font-style: italic; color: #cdbb93; white-space: nowrap; }
+  #hud .spacer { flex: 1; }
+  .pill { pointer-events: auto; background: rgba(20,24,44,.88); border: 1px solid #8a6d3b;
+    color: #f3e5c3; border-radius: 999px; padding: 6px 14px; font-size: 15px;
+    font-family: inherit; white-space: nowrap; }
+  button.pill { cursor: pointer; }
+  button.pill:hover { background: rgba(58,44,18,.95); border-color: #ffd98a; }
+  #timer { font-variant-numeric: tabular-nums; color: #ffe9b0; }
+  /* ---------- message + inventory ---------- */
+  #msg { position: absolute; left: 50%; transform: translateX(-50%); bottom: 86px;
+    max-width: 880px; width: max-content; text-align: center; z-index: 5;
+    background: rgba(10,12,26,.88); border: 1px solid rgba(255,217,138,.45);
+    border-radius: 10px; padding: 8px 20px; font-size: 17px; font-style: italic;
+    color: #ffeec4; text-shadow: 0 1px 4px #000; pointer-events: none; }
+  #inventory { position: absolute; left: 0; right: 0; bottom: 0; height: 74px; z-index: 5;
+    display: flex; align-items: center; gap: 10px; padding: 8px 16px;
+    background: linear-gradient(0deg, rgba(6,8,18,.96), rgba(6,8,18,.82) 75%, rgba(6,8,18,0)); }
+  #inventory .label { font-size: 13px; letter-spacing: 2px; color: #c9a961; text-transform: uppercase; }
+  .slot { width: 58px; height: 58px; border-radius: 10px; border: 1px solid rgba(201,169,97,.5);
+    background: radial-gradient(circle at 50% 35%, rgba(255,205,110,.16), rgba(16,18,36,.92) 70%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; user-select: none; }
+  .slot .icon { font-size: 26px; line-height: 1; filter: drop-shadow(0 2px 3px #000); }
+  .slot .name { font-size: 9.5px; color: #e8d5a8; margin-top: 3px; text-align: center; }
+  .slot.empty { opacity: .35; cursor: default; }
+  .slot.selected { border-color: #ffd98a; box-shadow: 0 0 14px rgba(255,190,80,.65); }
+  #objective { margin-left: auto; font-size: 14px; font-style: italic; color: #b9c7e8;
+    max-width: 420px; text-align: right; }
+  #tooltip { position: absolute; z-index: 6; pointer-events: none; display: none;
+    background: rgba(8,10,22,.92); border: 1px solid #ffd98a; color: #ffe9b0;
+    border-radius: 7px; padding: 4px 11px; font-size: 14px; white-space: nowrap; }
+  /* ---------- panels ---------- */
+  .panel { position: absolute; z-index: 10; display: none; left: 50%; top: 50%;
+    transform: translate(-50%, -50%); width: 340px; padding: 22px 24px;
+    background: linear-gradient(160deg, #232946, #12162c 70%);
+    border: 2px solid #8a6d3b; border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.85), inset 0 0 40px rgba(0,0,0,.5); text-align: center; }
+  .panel.open { display: block; }
+  .panel h2 { color: #ffd98a; font-size: 21px; margin-bottom: 6px; letter-spacing: .4px; }
+  .panel p { font-size: 15px; color: #e6d9b8; line-height: 1.45; }
+  .panel .close { position: absolute; top: 8px; right: 12px; background: none; border: none;
+    color: #cdbb93; font-size: 20px; cursor: pointer; font-family: inherit; }
+  .panel .close:hover { color: #ffd98a; }
+  #notePanel { background: linear-gradient(165deg, #f2e3bb, #dcc491); border-color: #a8843f; }
+  #notePanel h2 { color: #5a3d14; }
+  #notePanel p { color: #4a3410; font-style: italic; font-size: 16.5px; }
+  #notePanel .close { color: #7a5a22; }
+  .noteSeq { display: flex; justify-content: center; gap: 8px; margin: 14px 0 4px; }
+  .noteSeq span { width: 34px; height: 52px; border-radius: 4px 4px 2px 2px;
+    border: 2px solid rgba(60,40,10,.55); box-shadow: inset 0 -8px 0 rgba(0,0,0,.25); }
+  /* keypad */
+  #kpDisplay { font-size: 34px; letter-spacing: 14px; text-indent: 14px; margin: 12px 0;
+    background: #0a1a12; color: #7dffb0; border: 1px solid #2c5c40; border-radius: 8px;
+    padding: 6px 0; font-family: "Courier New", monospace; text-shadow: 0 0 10px rgba(80,255,150,.7); }
+  .kpGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  .kpGrid button { font-family: inherit; font-size: 22px; padding: 12px 0; cursor: pointer;
+    color: #ffe9b0; background: linear-gradient(180deg, #3a4066, #222845);
+    border: 1px solid #8a6d3b; border-radius: 10px; }
+  .kpGrid button:hover { background: linear-gradient(180deg, #565e8c, #2e3560); }
+  .kpGrid button.wide { font-size: 16px; }
+  /* clock dial */
+  .dialRow { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 14px 0; }
+  .dialCol { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .dialCol button { width: 46px; height: 34px; font-size: 18px; cursor: pointer; font-family: inherit;
+    color: #ffe9b0; background: linear-gradient(180deg, #3a4066, #222845);
+    border: 1px solid #8a6d3b; border-radius: 8px; }
+  .dialVal { font-size: 44px; font-family: "Courier New", monospace; color: #ffe9b0;
+    background: #0d1024; border: 1px solid #8a6d3b; border-radius: 10px; padding: 2px 14px; }
+  .dialColon { font-size: 40px; color: #ffd98a; }
+  .bigBtn { margin-top: 8px; font-family: inherit; font-size: 17px; cursor: pointer;
+    color: #23180a; background: linear-gradient(180deg, #ffd98a, #d9a84e);
+    border: 1px solid #8a6d3b; border-radius: 10px; padding: 10px 26px; font-weight: bold; }
+  .bigBtn:hover { filter: brightness(1.1); }
+  /* win */
+  #keypadPanel { width: 304px; left: 63%; }
+  .kpGrid button { padding: 9px 0; }
+  #winPanel { width: 460px; left: 41%; background: linear-gradient(160deg, rgba(35,41,70,.94), rgba(14,17,36,.94)); }
+  #winPanel .stars { font-size: 46px; color: #ffd700; letter-spacing: 8px;
+    text-shadow: 0 0 22px rgba(255,190,40,.8); margin: 8px 0; }
+  #winPanel .stat { font-size: 18px; color: #ffeec4; margin: 4px 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="room" width="1280" height="720"></canvas>
+
+  <div id="hud">
+    <h1>&#128294; The Lantern Keeper's Study</h1>
+    <span class="sub">one room &middot; three locks &middot; one stormy night</span>
+    <span class="spacer"></span>
+    <span class="pill" id="lockPill">Locks: &#128274; dial &middot; &#128274; safe &middot; &#128274; door</span>
+    <span class="pill" id="timer">&#9201; 00:00</span>
+    <button class="pill" id="hintBtn" title="Hint (H)">&#128161; Hint &times;3</button>
+    <button class="pill" id="restartBtn" title="Restart (R)">&#8635; Restart</button>
+  </div>
+
+  <div id="tooltip"></div>
+  <div id="msg">The iron door has slammed shut behind you. The storm is rising, and the lantern must be lit by dawn.</div>
+
+  <div id="inventory">
+    <span class="label">Inventory</span>
+    <div id="slots" style="display:flex;gap:10px"></div>
+    <div id="objective">Objective: search the study and escape.</div>
+  </div>
+
+  <div class="panel" id="notePanel">
+    <button class="close" data-close>&times;</button>
+    <h2>The Keeper's Note</h2>
+    <p>&ldquo;When the fog takes the light, shelve my logbooks in the order of the harbour flags:
+       <b>crimson, sea-teal, amber, violet</b>. The desk remembers what the shelf is told.&rdquo;</p>
+    <div class="noteSeq">
+      <span style="background:#b03040"></span><span style="background:#1f7a78"></span>
+      <span style="background:#e09a2b"></span><span style="background:#6d4a9e"></span>
+    </div>
+    <p style="margin-top:10px">Click the four coloured logbooks on the shelf, in that order.</p>
+  </div>
+
+  <div class="panel" id="keypadPanel">
+    <button class="close" data-close>&times;</button>
+    <h2>&#128274; Safe Keypad</h2>
+    <p>A brass safe. Four digits, worn smooth by the keeper's thumb.</p>
+    <div id="kpDisplay">____</div>
+    <div class="kpGrid" id="kpGrid"></div>
+  </div>
+
+  <div class="panel" id="clockPanel">
+    <button class="close" data-close>&times;</button>
+    <h2>&#128339; Clock Dial</h2>
+    <p>The panel is off. Set the hands to the hour the painting remembers.</p>
+    <div class="dialRow">
+      <div class="dialCol">
+        <button id="hUp">&#9650;</button><div class="dialVal" id="hVal">12</div><button id="hDown">&#9660;</button>
+      </div>
+      <div class="dialColon">:</div>
+      <div class="dialCol">
+        <button id="mUp">&#9650;</button><div class="dialVal" id="mVal">00</div><button id="mDown">&#9660;</button>
+      </div>
+    </div>
+    <button class="bigBtn" id="clockSet">Wind the clock</button>
+  </div>
+
+  <div class="panel" id="winPanel">
+    <h2>&#127774; The Lantern Is Lit!</h2>
+    <div class="stars" id="winStars">&#9733;&#9733;&#9733;</div>
+    <p>The iron door swings open onto the lighthouse stairs. Above the storm,
+       your lantern sweeps the sea once more, and every ship turns safely for home.</p>
+    <div class="stat" id="winTime">Escape time: 00:00</div>
+    <div class="stat" id="winRating">Rating: Keeper of the Light</div>
+    <button class="bigBtn" id="playAgain">Play again</button>
+  </div>
+</div>
+<script>
+"use strict";
+/* ================================================================
+   The Lantern Keeper's Study - a one-room escape game.
+   Canvas 2D room, DOM HUD / inventory / panels, WebAudio synth.
+   ================================================================ */
+const cv = document.getElementById("room"), ctx = cv.getContext("2d");
+const W = 1280, H = 720;
+const $ = id => document.getElementById(id);
+const msgEl = $("msg"), tipEl = $("tooltip");
+
+const CODE = "7391";            // UV code revealed on the wall
+const BOOK_ORDER = ["crimson", "teal", "amber", "violet"];
+const CLOCK_TARGET = { h: 11, m: 47 };   // time painted on the lighthouse clock
+
+const ITEMS = {
+  note:        { icon: "\u{1F4DC}", name: "Note" },
+  screwdriver: { icon: "\u{1F527}", name: "Screwdriver" },
+  battery:     { icon: "\u{1F50B}", name: "Battery" },
+  key:         { icon: "\u{1F5DD}\uFE0F", name: "Brass Key" }
+};
+
+let S;
+function freshState() {
+  return {
+    inv: [], selected: null, bookProgress: 0,
+    noteRead: false, drawerOpen: false, drawerLooted: false,
+    clockPanelOff: false, clockSolved: false, batteryTaken: false,
+    uvOn: false, safeOpen: false, keyTaken: false, doorOpen: false, won: false,
+    hints: 3, seconds: 0, started: false, kpEntry: "",
+    dial: { h: 12, m: 0 }, hover: null
+  };
+}
+S = freshState();
+
+function say(text) { msgEl.textContent = text; }
+function has(id) { return S.inv.includes(id); }
+function give(id) { if (!has(id)) S.inv.push(id); renderInventory(); }
+function objective(text) { $("objective").textContent = "Objective: " + text; }
+
+function renderInventory() {
+  const wrap = $("slots"); wrap.innerHTML = "";
+  for (let i = 0; i < 5; i++) {
+    const id = S.inv[i], d = document.createElement("div");
+    if (id) {
+      d.className = "slot" + (S.selected === id ? " selected" : "");
+      d.innerHTML = '<div class="icon">' + ITEMS[id].icon + '</div><div class="name">' + ITEMS[id].name + "</div>";
+      d.title = ITEMS[id].name + " - click to select, then click where to use it";
+      d.onclick = () => { initAudio(); sfxClick();
+        S.selected = S.selected === id ? null : id;
+        if (id === "note" && S.selected) openPanel("notePanel");
+        renderInventory(); };
+    } else { d.className = "slot empty"; d.innerHTML = '<div class="icon">&middot;</div>'; }
+    wrap.appendChild(d);
+  }
+  const lock = open => open ? "\u{1F513}" : "\u{1F512}";
+  $("lockPill").textContent = "Locks: " + lock(S.clockSolved) + " dial \u00B7 " +
+    lock(S.safeOpen) + " safe \u00B7 " + lock(S.doorOpen) + " door";
+  $("hintBtn").innerHTML = "&#128161; Hint &times;" + S.hints;
+}
+function fmt(sec) {
+  return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+}
+setInterval(() => {
+  if (S.started && !S.won) { S.seconds++; $("timer").innerHTML = "&#9201; " + fmt(S.seconds); }
+}, 1000);
+
+/* ---------------- WebAudio synth: click / creak / bell ---------------- */
+let AC = null;
+function initAudio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
+  if (AC && AC.state === "suspended") AC.resume();
+}
+function tone(freq, dur, type, vol, slideTo, delay) {
+  if (!AC) return;
+  const t = AC.currentTime + (delay || 0), o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || "sine"; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol || 0.12, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+function sfxClick()  { tone(1400, 0.06, "square", 0.05, 700); }
+function sfxCreak()  { tone(90, 0.55, "sawtooth", 0.07, 55); tone(140, 0.4, "triangle", 0.06, 80, 0.08); }
+function sfxBell()   { tone(880, 1.1, "sine", 0.16); tone(1320, 0.8, "sine", 0.08); tone(1760, 0.5, "sine", 0.05); }
+function sfxError()  { tone(160, 0.22, "square", 0.08, 120); }
+function sfxPickup() { tone(660, 0.12, "triangle", 0.12); tone(990, 0.18, "triangle", 0.12, null, 0.09); }
+function sfxUnlock() { tone(300, 0.08, "square", 0.1, 180); tone(520, 0.14, "triangle", 0.12, null, 0.1); sfxCreak(); }
+function sfxWin()    { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.55, "triangle", 0.14, null, i * 0.16)); sfxBell(); }
+function sfxThunder(){ if (!AC) return;
+  const len = AC.sampleRate * 0.7, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  src.buffer = buf; f.type = "lowpass"; f.frequency.value = 220; g.gain.value = 0.18;
+  src.connect(f).connect(g).connect(AC.destination); src.start();
+}
+/* ================================================================
+   Room painting (Canvas 2D). One room, one frame.
+   ================================================================ */
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function grad(x, y, w, h, stops) {
+  const g = h === 0 ? ctx.createLinearGradient(x, y, x + w, y)
+                    : ctx.createLinearGradient(x, y, x, y + h);
+  stops.forEach(s => g.addColorStop(s[0], s[1])); return g;
+}
+function glow(x, y, r, color) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, color); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+/* deterministic pseudo-random so the room looks identical every frame */
+function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+
+const BOOK_COLORS = { crimson: "#b03040", teal: "#1f7a78", amber: "#e09a2b", violet: "#6d4a9e" };
+/* the four coloured logbooks sit on the second shelf, in plain sight */
+const SPECIAL_BOOKS = [
+  { id: "crimson", x: 78 }, { id: "teal", x: 128 },
+  { id: "amber", x: 178 }, { id: "violet", x: 228 }
+];
+const BOOK_Y = 238, BOOK_W = 34, BOOK_H = 86;
+
+function drawWallAndFloor(t) {
+  ctx.fillStyle = grad(0, 0, 0, 570, [[0, "#2c3358"], [0.55, "#232947"], [1, "#1a1e38"]]);
+  ctx.fillRect(0, 0, W, 570);
+  /* vertical wood panelling */
+  ctx.strokeStyle = "rgba(0,0,0,.28)"; ctx.lineWidth = 2;
+  for (let x = 16; x < W; x += 64) { ctx.beginPath(); ctx.moveTo(x, 56); ctx.lineTo(x, 560); ctx.stroke(); }
+  ctx.strokeStyle = "rgba(255,220,160,.05)";
+  for (let x = 18; x < W; x += 64) { ctx.beginPath(); ctx.moveTo(x, 56); ctx.lineTo(x, 560); ctx.stroke(); }
+  /* wainscot rail + skirting */
+  ctx.fillStyle = "#3a2c1c"; ctx.fillRect(0, 548, W, 14);
+  ctx.fillStyle = "#54401f"; ctx.fillRect(0, 548, W, 3);
+  /* floorboards in perspective */
+  ctx.fillStyle = grad(0, 560, 0, 170, [[0, "#4d3820"], [1, "#2a1d10"]]);
+  ctx.fillRect(0, 560, W, 170);
+  ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = 2;
+  for (let i = -6; i <= 14; i++) {
+    ctx.beginPath(); ctx.moveTo(i * 110, 720); ctx.lineTo(640 + (i * 110 - 640) * 0.55, 562); ctx.stroke();
+  }
+  [584, 616, 656].forEach(y => { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); });
+  /* rug */
+  ctx.save(); ctx.translate(640, 648); ctx.scale(1, 0.32);
+  ctx.fillStyle = "#5e2432"; ctx.beginPath(); ctx.arc(0, 0, 330, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#c9a961"; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.arc(0, 0, 300, 0, 7); ctx.stroke();
+  ctx.strokeStyle = "#2c4a6e"; ctx.lineWidth = 16;
+  ctx.beginPath(); ctx.arc(0, 0, 262, 0, 7); ctx.stroke();
+  ctx.restore();
+  /* cobweb in the top-left corner */
+  ctx.strokeStyle = "rgba(220,225,255,.28)"; ctx.lineWidth = 1;
+  for (let i = 0; i < 6; i++) {
+    const a = i * 0.3;
+    ctx.beginPath(); ctx.moveTo(0, 56);
+    ctx.lineTo(Math.cos(a) * 92, 56 + Math.sin(a) * 92); ctx.stroke();
+  }
+  [30, 55, 80].forEach(r => { ctx.beginPath(); ctx.arc(0, 56, r, 0, 1.5); ctx.stroke(); });
+}
+
+function drawBookshelf() {
+  const x = 36, y = 96, w = 252, h = 436;
+  ctx.fillStyle = "rgba(0,0,0,.45)"; rr(x + 8, y + 10, w, h, 8); ctx.fill();
+  ctx.fillStyle = grad(x, y, 0, h, [[0, "#5a4126"], [1, "#3c2a16"]]); rr(x, y, w, h, 8); ctx.fill();
+  ctx.strokeStyle = "#7a5a30"; ctx.lineWidth = 3; rr(x, y, w, h, 8); ctx.stroke();
+  ctx.fillStyle = "#241809"; ctx.fillRect(x + 14, y + 14, w - 28, h - 28);
+  const shelfYs = [196, 324, 452];
+  const rand = rng(12345);
+  const muted = ["#6e3b3b", "#3b5a6e", "#5a6e3b", "#6e5a3b", "#4a3b6e", "#71563a", "#39524c", "#7a4a3a"];
+  shelfYs.forEach((sy, si) => {
+    let bx = x + 20;
+    while (bx < x + w - 36) {
+      const bw = 13 + rand() * 12, bh = 62 + rand() * 30;
+      const isSpecialShelf = si === 1;
+      const clash = isSpecialShelf && SPECIAL_BOOKS.some(b => bx + bw > b.x - 4 && bx < b.x + BOOK_W + 4);
+      if (!clash) {
+        ctx.fillStyle = muted[Math.floor(rand() * muted.length)];
+        ctx.fillRect(bx, sy - bh, bw, bh);
+        ctx.fillStyle = "rgba(255,230,170,.35)";
+        ctx.fillRect(bx + 2, sy - bh + 8, bw - 4, 2);
+        ctx.fillRect(bx + 2, sy - 14, bw - 4, 2);
+      }
+      bx += bw + 2.5;
+    }
+    ctx.fillStyle = "#5a4126"; ctx.fillRect(x + 12, sy, w - 24, 10);
+    ctx.fillStyle = "#7a5a30"; ctx.fillRect(x + 12, sy, w - 24, 3);
+  });
+  /* the four coloured logbooks, taller and brighter than the rest */
+  SPECIAL_BOOKS.forEach((b, i) => {
+    const done = S.bookProgress > i;
+    const lifted = done ? -7 : 0;
+    ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(b.x + 3, BOOK_Y + 4, BOOK_W, BOOK_H);
+    ctx.fillStyle = BOOK_COLORS[b.id];
+    rr(b.x, BOOK_Y + lifted, BOOK_W, BOOK_H, 3); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.20)"; ctx.fillRect(b.x + 3, BOOK_Y + lifted + 4, 5, BOOK_H - 8);
+    ctx.fillStyle = "#f3e5c3";
+    ctx.fillRect(b.x + 6, BOOK_Y + lifted + 14, BOOK_W - 12, 3);
+    ctx.fillRect(b.x + 6, BOOK_Y + lifted + BOOK_H - 18, BOOK_W - 12, 3);
+    ctx.font = "bold 15px Georgia"; ctx.textAlign = "center";
+    ctx.fillText(["I", "II", "III", "IV"][i], b.x + BOOK_W / 2, BOOK_Y + lifted + 52);
+    if (done) glow(b.x + BOOK_W / 2, BOOK_Y + 30, 44, "rgba(255,210,110,.28)");
+  });
+  /* little ship in a bottle on top */
+  ctx.fillStyle = "rgba(170,215,255,.18)"; rr(x + 86, y - 2, 84, 0, 4);
+  ctx.font = "13px Georgia"; ctx.fillStyle = "#c9a961"; ctx.textAlign = "center";
+  ctx.fillText("~ logbooks ~", x + w / 2, y + h - 18);
+}
+
+function drawPainting() {
+  const x = 322, y = 96, w = 238, h = 172;
+  ctx.fillStyle = "rgba(0,0,0,.5)"; rr(x + 6, y + 8, w, h, 6); ctx.fill();
+  ctx.fillStyle = grad(x, y, 0, h, [[0, "#a8843f"], [0.5, "#7a5a22"], [1, "#a8843f"]]);
+  rr(x, y, w, h, 6); ctx.fill();
+  const ix = x + 12, iy = y + 12, iw = w - 24, ih = h - 24;
+  const sky = ctx.createLinearGradient(0, iy, 0, iy + ih);
+  sky.addColorStop(0, "#101c3d"); sky.addColorStop(0.6, "#27406e"); sky.addColorStop(1, "#3d6a8c");
+  ctx.fillStyle = sky; ctx.fillRect(ix, iy, iw, ih);
+  /* moon + stars */
+  ctx.fillStyle = "#f6ecd2"; ctx.beginPath(); ctx.arc(ix + iw - 34, iy + 30, 15, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(246,236,210,.25)"; ctx.beginPath(); ctx.arc(ix + iw - 34, iy + 30, 24, 0, 7); ctx.fill();
+  const rand = rng(777);
+  ctx.fillStyle = "#fff";
+  for (let i = 0; i < 40; i++) ctx.fillRect(ix + rand() * iw, iy + rand() * ih * 0.55, 1.6, 1.6);
+  /* lighthouse on rocks, its painted clock reads 11:47 */
+  const lx = ix + 34, ly = iy + ih - 58;
+  ctx.fillStyle = "#1c2438";
+  ctx.beginPath(); ctx.moveTo(lx - 30, iy + ih); ctx.lineTo(lx - 6, ly + 34);
+  ctx.lineTo(lx + 26, ly + 34); ctx.lineTo(lx + 44, iy + ih); ctx.closePath(); ctx.fill();
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i % 2 ? "#e8e2d2" : "#b03040";
+    const tw = 26 - i * 3;
+    ctx.fillRect(lx - tw / 2, ly + 30 - i * 17, tw, 17);
+  }
+  ctx.fillStyle = "#ffd98a"; ctx.fillRect(lx - 8, ly - 46, 16, 12);
+  glow(lx, ly - 40, 46, "rgba(255,205,110,.5)");
+  ctx.fillStyle = "rgba(255,220,150,.30)";
+  ctx.beginPath(); ctx.moveTo(lx + 8, ly - 44); ctx.lineTo(ix + iw, ly - 66);
+  ctx.lineTo(ix + iw, ly - 8); ctx.closePath(); ctx.fill();
+  /* tiny clock face under the lamp: hands at 11:47, the hidden-in-plain-sight clue */
+  ctx.fillStyle = "#f6ecd2"; ctx.beginPath(); ctx.arc(lx, ly + 6, 11, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#333"; ctx.lineWidth = 1.6; ctx.stroke();
+  const ha = ((11 % 12) + 47 / 60) / 12 * Math.PI * 2 - Math.PI / 2;
+  const ma = 47 / 60 * Math.PI * 2 - Math.PI / 2;
+  ctx.strokeStyle = "#222"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(lx, ly + 6); ctx.lineTo(lx + Math.cos(ha) * 6, ly + 6 + Math.sin(ha) * 6); ctx.stroke();
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(lx, ly + 6); ctx.lineTo(lx + Math.cos(ma) * 9, ly + 6 + Math.sin(ma) * 9); ctx.stroke();
+  /* ship with sails */
+  const sx = ix + 128, sy2 = iy + ih - 42;
+  ctx.fillStyle = "#3a2412";
+  ctx.beginPath(); ctx.moveTo(sx - 34, sy2); ctx.lineTo(sx + 38, sy2);
+  ctx.lineTo(sx + 24, sy2 + 15); ctx.lineTo(sx - 22, sy2 + 15); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#2a1a0c"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(sx, sy2); ctx.lineTo(sx, sy2 - 64); ctx.stroke();
+  ctx.fillStyle = "#efe6cf";
+  ctx.beginPath(); ctx.moveTo(sx + 3, sy2 - 62); ctx.lineTo(sx + 34, sy2 - 6); ctx.lineTo(sx + 3, sy2 - 6); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(sx - 3, sy2 - 56); ctx.lineTo(sx - 28, sy2 - 8); ctx.lineTo(sx - 3, sy2 - 8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#b03040"; ctx.fillRect(sx, sy2 - 70, 15, 8);
+  /* waves */
+  ctx.strokeStyle = "rgba(190,225,255,.75)"; ctx.lineWidth = 2.4;
+  for (let r2 = 0; r2 < 3; r2++) {
+    ctx.beginPath();
+    for (let px = 0; px <= iw; px += 8)
+      ctx.lineTo(ix + px, iy + ih - 12 - r2 * 10 + Math.sin(px / 22 + r2 * 2) * 3.4);
+    ctx.stroke();
+  }
+  ctx.font = "italic 13px Georgia"; ctx.fillStyle = "#e8d5a8"; ctx.textAlign = "center";
+  ctx.fillText("\u201CThe Night the Light Held \u2014 11:47\u201D", x + w / 2, y + h + 20);
+}
+
+function drawWindow(t) {
+  const x = 592, y = 92, w = 196, h = 254;
+  const flash = (Math.sin(t * 0.00037) > 0.985) ? 0.55 : 0;
+  ctx.fillStyle = "rgba(0,0,0,.5)"; rr(x + 6, y + 8, w, h, 40); ctx.fill();
+  ctx.save();
+  rr(x, y, w, h, 40); ctx.clip();
+  const sky = ctx.createLinearGradient(0, y, 0, y + h);
+  sky.addColorStop(0, "#0a1226"); sky.addColorStop(0.65, "#1d2c4e"); sky.addColorStop(1, "#2c4a6e");
+  ctx.fillStyle = sky; ctx.fillRect(x, y, w, h);
+  if (flash) { ctx.fillStyle = "rgba(220,232,255," + flash + ")"; ctx.fillRect(x, y, w, h); }
+  /* moon behind cloud */
+  ctx.fillStyle = "#e9e2cc"; ctx.beginPath(); ctx.arc(x + 140, y + 52, 21, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(24,32,58,.85)";
+  ctx.beginPath(); ctx.ellipse(x + 118, y + 46, 52, 17, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 160, y + 62, 44, 14, 0, 0, 7); ctx.fill();
+  /* storm sea */
+  ctx.fillStyle = "#16304e"; ctx.fillRect(x, y + h - 62, w, 62);
+  ctx.strokeStyle = "rgba(190,225,255,.8)"; ctx.lineWidth = 2.2;
+  for (let r2 = 0; r2 < 4; r2++) {
+    ctx.beginPath();
+    for (let px = 0; px <= w; px += 7)
+      ctx.lineTo(x + px, y + h - 14 - r2 * 13 + Math.sin(px / 17 + t * 0.004 + r2 * 1.7) * 3.6);
+    ctx.stroke();
+  }
+  /* distant ship light */
+  glow(x + 42, y + h - 66, 20, "rgba(255,205,110,.65)");
+  ctx.fillStyle = "#ffd98a"; ctx.fillRect(x + 39, y + h - 69, 6, 6);
+  /* rain streaks */
+  ctx.strokeStyle = "rgba(180,210,255,.5)"; ctx.lineWidth = 1.4;
+  const rand = rng(4242);
+  for (let i = 0; i < 70; i++) {
+    const rx = x + rand() * w, base = rand() * h;
+    const ry = y + ((base + t * 0.55) % h);
+    ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 5, ry + 17); ctx.stroke();
+  }
+  ctx.restore();
+  /* frame + mullions */
+  ctx.strokeStyle = "#54401f"; ctx.lineWidth = 10; rr(x, y, w, h, 40); ctx.stroke();
+  ctx.strokeStyle = "#3a2c1c"; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(x + w / 2, y + 4); ctx.lineTo(x + w / 2, y + h - 4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 4, y + h / 2); ctx.lineTo(x + w - 4, y + h / 2); ctx.stroke();
+  ctx.fillStyle = "#54401f"; ctx.fillRect(x - 10, y + h, w + 20, 12);
+  /* curtains */
+  ctx.fillStyle = "#5e2432";
+  ctx.beginPath(); ctx.moveTo(x - 6, y - 4); ctx.quadraticCurveTo(x + 34, y + 90, x + 8, y + 190);
+  ctx.quadraticCurveTo(x - 2, y + 110, x - 6, y - 4); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + w + 6, y - 4); ctx.quadraticCurveTo(x + w - 34, y + 90, x + w - 8, y + 190);
+  ctx.quadraticCurveTo(x + w + 2, y + 110, x + w + 6, y - 4); ctx.fill();
+}
+function drawClock(t) {
+  const x = 822, y = 92, w = 118, h = 304, cx = x + w / 2, cy = y + 72;
+  ctx.fillStyle = "rgba(0,0,0,.5)"; rr(x + 7, y + 9, w, h, 14); ctx.fill();
+  ctx.fillStyle = grad(x, y, 0, h, [[0, "#6b4c28"], [1, "#402c14"]]); rr(x, y, w, h, 14); ctx.fill();
+  ctx.strokeStyle = "#8a6d3b"; ctx.lineWidth = 3; rr(x, y, w, h, 14); ctx.stroke();
+  /* face */
+  ctx.fillStyle = "#f2e7cb"; ctx.beginPath(); ctx.arc(cx, cy, 47, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#8a6d3b"; ctx.lineWidth = 5; ctx.stroke();
+  ctx.fillStyle = "#3a2c1c"; ctx.font = "bold 14px Georgia"; ctx.textAlign = "center";
+  for (let n = 1; n <= 12; n++) {
+    const a = n / 12 * Math.PI * 2 - Math.PI / 2;
+    ctx.fillText(String(n), cx + Math.cos(a) * 36, cy + Math.sin(a) * 36 + 5);
+  }
+  const shown = S.clockSolved ? CLOCK_TARGET : S.dial;
+  const ha = ((shown.h % 12) + shown.m / 60) / 12 * Math.PI * 2 - Math.PI / 2;
+  const ma = shown.m / 60 * Math.PI * 2 - Math.PI / 2;
+  ctx.strokeStyle = "#222"; ctx.lineCap = "round";
+  ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(ha) * 24, cy + Math.sin(ha) * 24); ctx.stroke();
+  ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(ma) * 36, cy + Math.sin(ma) * 36); ctx.stroke();
+  ctx.fillStyle = "#8a6d3b"; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 7); ctx.fill();
+  /* glass door + pendulum */
+  ctx.fillStyle = "rgba(20,16,8,.72)"; rr(x + 18, y + 134, w - 36, 104, 8); ctx.fill();
+  ctx.strokeStyle = "rgba(201,169,97,.7)"; ctx.lineWidth = 2; rr(x + 18, y + 134, w - 36, 104, 8); ctx.stroke();
+  const swing = Math.sin(t * 0.0022) * 0.34;
+  const px = cx + Math.sin(swing) * 74, py = y + 140 + Math.cos(swing) * 74;
+  ctx.strokeStyle = "#c9a961"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(cx, y + 140); ctx.lineTo(px, py); ctx.stroke();
+  const pg = ctx.createRadialGradient(px - 5, py - 5, 2, px, py, 17);
+  pg.addColorStop(0, "#ffe9a8"); pg.addColorStop(1, "#a87c2e");
+  ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px, py, 16, 0, 7); ctx.fill();
+  /* lower compartment: screwed panel, then open with the battery */
+  const compY = y + 248;
+  if (!S.clockPanelOff) {
+    ctx.fillStyle = "#4c381e"; rr(x + 16, compY, w - 32, 44, 6); ctx.fill();
+    ctx.strokeStyle = "#2c1e0e"; ctx.lineWidth = 2; rr(x + 16, compY, w - 32, 44, 6); ctx.stroke();
+    ctx.fillStyle = "#c9c9d4";
+    [[x + 26, compY + 10], [x + w - 26, compY + 10], [x + 26, compY + 34], [x + w - 26, compY + 34]]
+      .forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], 4.4, 0, 7); ctx.fill();
+        ctx.strokeStyle = "#555"; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(p[0] - 3, p[1]); ctx.lineTo(p[0] + 3, p[1]); ctx.stroke(); });
+    ctx.font = "11px Georgia"; ctx.fillStyle = "#e8d5a8"; ctx.textAlign = "center";
+    ctx.fillText("DIAL LOCK", cx, compY + 27);
+  } else {
+    ctx.fillStyle = "#120d06"; rr(x + 16, compY, w - 32, 44, 6); ctx.fill();
+    ctx.strokeStyle = "#c9a961"; ctx.lineWidth = 2; rr(x + 16, compY, w - 32, 44, 6); ctx.stroke();
+    if (S.clockSolved && !S.batteryTaken) {
+      glow(cx, compY + 22, 40, "rgba(120,255,170,.35)");
+      ctx.font = "26px serif"; ctx.textAlign = "center"; ctx.fillText("\u{1F50B}", cx, compY + 32);
+    } else {
+      ctx.font = "italic 11.5px Georgia"; ctx.fillStyle = "#cdbb93"; ctx.textAlign = "center";
+      ctx.fillText(S.clockSolved ? "empty" : "set the dial\u2026", cx, compY + 27);
+    }
+  }
+}
+
+function drawDoor(t) {
+  const x = 1036, y = 84, w = 208, h = 470;
+  ctx.fillStyle = "#2c1e0e"; rr(x - 12, y - 12, w + 24, h + 16, 10); ctx.fill();
+  ctx.strokeStyle = "#54401f"; ctx.lineWidth = 4; rr(x - 12, y - 12, w + 24, h + 16, 10); ctx.stroke();
+  if (S.doorOpen) {
+    /* open doorway: dawn light and lighthouse stairs beyond */
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, "#ffe3a3"); g.addColorStop(0.55, "#f7b96a"); g.addColorStop(1, "#8c5a2e");
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    glow(x + w / 2, y + 120, 190, "rgba(255,225,160,.75)");
+    ctx.fillStyle = "#fff3d0"; ctx.beginPath(); ctx.arc(x + w / 2, y + 104, 34, 0, 7); ctx.fill();
+    ctx.fillStyle = "rgba(90,55,25,.85)";
+    for (let i = 0; i < 6; i++) ctx.fillRect(x + 14 + i * 6, y + h - 34 - i * 40, w - 28 - i * 12, 13);
+    /* door swung toward the viewer */
+    ctx.fillStyle = grad(x, y, w, 0, [[0, "#3d4458"], [1, "#232838"]]);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 66, y + 44);
+    ctx.lineTo(x - 66, y + h - 26); ctx.lineTo(x, y + h); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#12151f"; ctx.lineWidth = 3; ctx.stroke();
+  } else {
+    ctx.fillStyle = grad(x, y, w, 0, [[0, "#454e66"], [0.5, "#333b52"], [1, "#262d42"]]);
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 3;
+    [150, 300].forEach(dy => { ctx.beginPath(); ctx.moveTo(x + 8, y + dy); ctx.lineTo(x + w - 8, y + dy); ctx.stroke(); });
+    ctx.strokeStyle = "rgba(200,215,255,.14)"; ctx.lineWidth = 2;
+    rr(x + 18, y + 20, w - 36, 112, 8); ctx.stroke();
+    rr(x + 18, y + 168, w - 36, 112, 8); ctx.stroke();
+    rr(x + 18, y + 318, w - 36, 128, 8); ctx.stroke();
+    /* rivets */
+    ctx.fillStyle = "#9aa4bd";
+    for (let ry = y + 22; ry < y + h - 8; ry += 44) {
+      [x + 14, x + w - 14].forEach(rx => { ctx.beginPath(); ctx.arc(rx, ry, 4.4, 0, 7); ctx.fill(); });
+    }
+    /* barred porthole with storm light */
+    ctx.fillStyle = "#10182c"; ctx.beginPath(); ctx.arc(x + w / 2, y + 76, 33, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#8a6d3b"; ctx.lineWidth = 6; ctx.stroke();
+    ctx.strokeStyle = "#59637c"; ctx.lineWidth = 4;
+    [-16, 0, 16].forEach(dx => { ctx.beginPath();
+      ctx.moveTo(x + w / 2 + dx, y + 46); ctx.lineTo(x + w / 2 + dx, y + 106); ctx.stroke(); });
+    glow(x + w / 2, y + 76, 30, "rgba(150,190,255,.30)");
+    /* handle + big padlock */
+    ctx.strokeStyle = "#c9a961"; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(x + 44, y + 246, 19, 0, 7); ctx.stroke();
+    const lx2 = x + 44, ly2 = y + 292;
+    ctx.strokeStyle = "#d7dce8"; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.arc(lx2, ly2, 21, Math.PI, 0); ctx.stroke();
+    const lg = ctx.createLinearGradient(lx2 - 30, ly2, lx2 + 30, ly2 + 58);
+    lg.addColorStop(0, "#e3b95e"); lg.addColorStop(1, "#9a742e");
+    ctx.fillStyle = lg; rr(lx2 - 31, ly2, 62, 58, 9); ctx.fill();
+    ctx.strokeStyle = "#6e521e"; ctx.lineWidth = 3; rr(lx2 - 31, ly2, 62, 58, 9); ctx.stroke();
+    ctx.fillStyle = "#2c1e0e";
+    ctx.beginPath(); ctx.arc(lx2, ly2 + 24, 7.5, 0, 7); ctx.fill();
+    ctx.fillRect(lx2 - 3.4, ly2 + 24, 6.8, 17);
+    glow(lx2, ly2 + 28, 58, "rgba(255,205,110,.22)");
+    ctx.font = "bold 13px Georgia"; ctx.fillStyle = "#e8d5a8"; ctx.textAlign = "center";
+    ctx.fillText("IRON DOOR", x + w / 2, y + h - 16);
+  }
+}
+
+function drawDesk(t) {
+  const flicker = 0.9 + Math.sin(t * 0.011) * 0.05 + Math.sin(t * 0.037) * 0.05;
+  /* desk body */
+  ctx.fillStyle = "rgba(0,0,0,.5)"; rr(330, 470, 462, 122, 8); ctx.fill();
+  ctx.fillStyle = grad(0, 452, 0, 140, [[0, "#6b4c28"], [1, "#402c14"]]);
+  rr(322, 452, 466, 22, 6); ctx.fill();
+  ctx.fillStyle = grad(0, 474, 0, 118, [[0, "#543d20"], [1, "#33240f"]]);
+  ctx.fillRect(336, 474, 438, 112);
+  ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.lineWidth = 2;
+  rr(352, 488, 180, 84, 6); ctx.stroke();
+  /* open / closed drawer (right side) */
+  if (S.drawerOpen) {
+    ctx.fillStyle = "#170f05"; rr(552, 484, 204, 58, 6); ctx.fill();
+    ctx.fillStyle = "#7a5a30"; rr(552, 536, 204, 20, 5); ctx.fill();
+    ctx.strokeStyle = "#c9a961"; ctx.lineWidth = 2; rr(552, 484, 204, 72, 6); ctx.stroke();
+    if (!S.drawerLooted) {
+      glow(654, 512, 52, "rgba(255,215,130,.4)");
+      ctx.font = "30px serif"; ctx.textAlign = "center"; ctx.fillText("\u{1F527}", 654, 524);
+    } else {
+      ctx.font = "italic 13px Georgia"; ctx.fillStyle = "#cdbb93"; ctx.textAlign = "center";
+      ctx.fillText("drawer empty", 654, 518);
+    }
+  } else {
+    ctx.fillStyle = "#4c381e"; rr(552, 484, 204, 72, 6); ctx.fill();
+    ctx.strokeStyle = "#2c1e0e"; ctx.lineWidth = 2; rr(552, 484, 204, 72, 6); ctx.stroke();
+    ctx.fillStyle = "#c9a961"; ctx.beginPath(); ctx.arc(654, 520, 8, 0, 7); ctx.fill();
+    ctx.font = "11px Georgia"; ctx.fillStyle = "#e8d5a8"; ctx.textAlign = "center";
+    ctx.fillText("LOCKED DRAWER", 654, 502);
+  }
+  /* papers + ink + mug */
+  ctx.save(); ctx.translate(442, 442); ctx.rotate(-0.06);
+  ctx.fillStyle = "#efe3c2"; ctx.fillRect(-52, -14, 104, 26);
+  ctx.strokeStyle = "rgba(90,70,40,.6)"; ctx.lineWidth = 1.4;
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-42, -6 + i * 7); ctx.lineTo(40, -6 + i * 7); ctx.stroke(); }
+  ctx.restore();
+  if (!S.noteRead) {
+    glow(442, 436, 46, "rgba(255,230,170,.35)");
+    ctx.font = "24px serif"; ctx.textAlign = "center"; ctx.fillText("\u{1F4DC}", 442, 442);
+  }
+  ctx.fillStyle = "#7a2e3a"; rr(516, 426, 26, 26, 4); ctx.fill();
+  ctx.strokeStyle = "#7a2e3a"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(548, 439, 8, -1.2, 1.2); ctx.stroke();
+  /* radio with UV lantern beside it */
+  ctx.fillStyle = "#3a2c1c"; rr(584, 406, 104, 48, 8); ctx.fill();
+  ctx.strokeStyle = "#8a6d3b"; ctx.lineWidth = 2.4; rr(584, 406, 104, 48, 8); ctx.stroke();
+  ctx.strokeStyle = "#c9c9d4"; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(668, 408); ctx.lineTo(716, 356); ctx.stroke();
+  ctx.fillStyle = "#c9c9d4"; ctx.beginPath(); ctx.arc(716, 356, 4, 0, 7); ctx.fill();
+  ctx.fillStyle = "#241809"; rr(594, 416, 52, 28, 4); ctx.fill();
+  ctx.strokeStyle = "rgba(201,169,97,.8)"; ctx.lineWidth = 1.6;
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(598, 421 + i * 6); ctx.lineTo(642, 421 + i * 6); ctx.stroke(); }
+  ctx.fillStyle = S.uvOn ? "#b18cff" : "#59637c";
+  ctx.beginPath(); ctx.arc(664, 424, 8, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(664, 442, 6, 0, 7); ctx.fill();
+  ctx.font = "10.5px Georgia"; ctx.fillStyle = "#e8d5a8"; ctx.textAlign = "center";
+  ctx.fillText("RADIO + UV", 636, 402);
+  /* brass lantern, the warm heart of the room */
+  const lx3 = 742, ly3 = 452;
+  glow(lx3, ly3 - 34, 210 * flicker, "rgba(255,176,72,.30)");
+  glow(lx3, ly3 - 34, 90 * flicker, "rgba(255,205,110,.42)");
+  ctx.strokeStyle = "#8a6d3b"; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.arc(lx3, ly3 - 72, 15, Math.PI, 0); ctx.stroke();
+  ctx.fillStyle = "#54401f"; rr(lx3 - 24, ly3 - 62, 48, 10, 4); ctx.fill();
+  ctx.fillStyle = "rgba(255,214,140,.30)"; rr(lx3 - 20, ly3 - 52, 40, 42, 6); ctx.fill();
+  const flame = ctx.createRadialGradient(lx3, ly3 - 30, 1, lx3, ly3 - 30, 17);
+  flame.addColorStop(0, "#fff6d8"); flame.addColorStop(0.45, "#ffbe4e"); flame.addColorStop(1, "rgba(255,120,30,0)");
+  ctx.fillStyle = flame;
+  ctx.beginPath(); ctx.ellipse(lx3, ly3 - 30, 10 * flicker, 17 * flicker, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#8a6d3b"; ctx.lineWidth = 3; rr(lx3 - 20, ly3 - 52, 40, 42, 6); ctx.stroke();
+  ctx.fillStyle = "#54401f"; rr(lx3 - 26, ly3 - 10, 52, 10, 4); ctx.fill();
+}
+
+function drawSafe() {
+  const x = 822, y = 412, w = 172, h = 152;
+  ctx.fillStyle = "rgba(0,0,0,.5)"; rr(x + 7, y + 9, w, h, 12); ctx.fill();
+  ctx.fillStyle = grad(x, y, w, 0, [[0, "#4a5268"], [0.55, "#363e54"], [1, "#272e42"]]);
+  rr(x, y, w, h, 12); ctx.fill();
+  ctx.strokeStyle = "#12151f"; ctx.lineWidth = 3; rr(x, y, w, h, 12); ctx.stroke();
+  ctx.fillStyle = "#9aa4bd";
+  [[x + 14, y + 14], [x + w - 14, y + 14], [x + 14, y + h - 14], [x + w - 14, y + h - 14]]
+    .forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], 4.4, 0, 7); ctx.fill(); });
+  if (S.safeOpen) {
+    ctx.fillStyle = "#0c0f1c"; rr(x + 16, y + 16, w - 66, h - 32, 8); ctx.fill();
+    ctx.strokeStyle = "#c9a961"; ctx.lineWidth = 2.4; rr(x + 16, y + 16, w - 66, h - 32, 8); ctx.stroke();
+    if (!S.keyTaken) {
+      glow(x + 62, y + 76, 54, "rgba(255,215,130,.45)");
+      ctx.font = "40px serif"; ctx.textAlign = "center"; ctx.fillText("\u{1F5DD}\uFE0F", x + 62, y + 92);
+    } else {
+      ctx.font = "italic 13px Georgia"; ctx.fillStyle = "#cdbb93"; ctx.textAlign = "center";
+      ctx.fillText("safe empty", x + 62, y + 82);
+    }
+  } else {
+    /* combination wheel */
+    const cx = x + 56, cy = y + 72;
+    ctx.fillStyle = "#232838"; ctx.beginPath(); ctx.arc(cx, cy, 36, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#c9a961"; ctx.lineWidth = 4; ctx.stroke();
+    ctx.strokeStyle = "#9aa4bd"; ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + 0.5;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * 30, cy + Math.sin(a) * 30); ctx.stroke();
+    }
+    ctx.fillStyle = "#c9a961"; ctx.beginPath(); ctx.arc(cx, cy, 9, 0, 7); ctx.fill();
+    ctx.font = "bold 12px Georgia"; ctx.fillStyle = "#e8d5a8"; ctx.textAlign = "center";
+    ctx.fillText("SAFE", cx, y + 128);
+  }
+  /* keypad drawn on the safe itself, in plain sight */
+  const kx = x + w - 46, ky = y + 26;
+  ctx.fillStyle = "#171c2e"; rr(kx, ky, 34, 100, 6); ctx.fill();
+  ctx.strokeStyle = "#8a6d3b"; ctx.lineWidth = 2; rr(kx, ky, 34, 100, 6); ctx.stroke();
+  ctx.fillStyle = S.safeOpen ? "#7dffb0" : "#ffb35e";
+  ctx.fillRect(kx + 5, ky + 6, 24, 9);
+  for (let r2 = 0; r2 < 4; r2++) for (let c = 0; c < 3; c++) {
+    ctx.fillStyle = "#3a4066"; rr(kx + 4 + c * 10, ky + 22 + r2 * 19, 8, 14, 2); ctx.fill();
+    ctx.fillStyle = "#ffe9b0"; ctx.font = "8px Georgia"; ctx.textAlign = "center";
+    ctx.fillText(String(r2 * 3 + c + 1 > 9 ? 0 : r2 * 3 + c + 1), kx + 8 + c * 10, ky + 32 + r2 * 19);
+  }
+}
+
+function drawUVClue(t) {
+  if (!S.uvOn) return;
+  /* violet wash from the UV lantern up onto the wall */
+  ctx.fillStyle = "rgba(140,90,255,.10)";
+  ctx.beginPath(); ctx.moveTo(650, 410); ctx.lineTo(300, 286);
+  ctx.lineTo(530, 286); ctx.lineTo(672, 410); ctx.closePath(); ctx.fill();
+  const pulse = 0.82 + Math.sin(t * 0.004) * 0.18;
+  ctx.save();
+  ctx.shadowColor = "rgba(170,110,255,.95)"; ctx.shadowBlur = 22;
+  ctx.font = "bold 56px Georgia"; ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(205,170,255," + pulse + ")";
+  ctx.fillText("7 3 9 1", 412, 350);
+  ctx.font = "italic 16px Georgia";
+  ctx.fillText("the keeper's hand, only in violet light", 412, 380);
+  ctx.restore();
+}
+
+function drawRoom(t) {
+  ctx.clearRect(0, 0, W, H);
+  drawWallAndFloor(t);
+  drawBookshelf();
+  drawPainting();
+  drawWindow(t);
+  drawUVClue(t);
+  drawClock(t);
+  drawDoor(t);
+  drawDesk(t);
+  drawSafe();
+  /* warm lantern wash + vignette */
+  glow(742, 418, 430, "rgba(255,176,72,.13)");
+  const v = ctx.createRadialGradient(640, 360, 330, 640, 360, 820);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(2,3,10,.62)");
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  /* hover highlight */
+  if (S.hover) {
+    const hsp = S.hover;
+    ctx.strokeStyle = "rgba(255,217,138,.95)"; ctx.lineWidth = 3;
+    ctx.shadowColor = "rgba(255,190,80,.9)"; ctx.shadowBlur = 14;
+    rr(hsp.x, hsp.y, hsp.w, hsp.h, 10); ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+}
+/* ================================================================
+   Hotspots + puzzle logic. Order: note -> books -> screwdriver ->
+   clock dial 11:47 -> battery -> UV code 7391 -> safe -> brass
+   key -> iron door.
+   ================================================================ */
+const HOTSPOTS = [
+  { id: "book-crimson", label: "Crimson logbook", x: 74, y: 232, w: 42, h: 98 },
+  { id: "book-teal",    label: "Sea-teal logbook", x: 124, y: 232, w: 42, h: 98 },
+  { id: "book-amber",   label: "Amber logbook", x: 174, y: 232, w: 42, h: 98 },
+  { id: "book-violet",  label: "Violet logbook", x: 224, y: 232, w: 42, h: 98 },
+  { id: "shelf",   label: "Bookshelf of logbooks", x: 36, y: 96, w: 252, h: 132 },
+  { id: "painting",label: "Painting: The Night the Light Held", x: 322, y: 96, w: 238, h: 192 },
+  { id: "window",  label: "Storm window", x: 592, y: 92, w: 196, h: 254 },
+  { id: "clock",   label: "Clock with a dial lock", x: 822, y: 92, w: 118, h: 304 },
+  { id: "door",    label: "Iron door, padlocked", x: 1036, y: 84, w: 208, h: 470 },
+  { id: "note",    label: "Note on the desk", x: 384, y: 408, w: 120, h: 46 },
+  { id: "radio",   label: "Radio with a UV lantern", x: 580, y: 388, w: 112, h: 68 },
+  { id: "lantern", label: "Brass lantern", x: 706, y: 372, w: 74, h: 84 },
+  { id: "drawer",  label: "Desk drawer", x: 548, y: 480, w: 212, h: 80 },
+  { id: "desk",    label: "The keeper's desk", x: 322, y: 452, w: 226, h: 134 },
+  { id: "safe",    label: "Brass safe with a keypad", x: 822, y: 412, w: 172, h: 152 }
+];
+function hotspotAt(px, py) {
+  return HOTSPOTS.find(hsp => px >= hsp.x && px <= hsp.x + hsp.w && py >= hsp.y && py <= hsp.y + hsp.h) || null;
+}
+
+function openPanel(id) {
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("open"));
+  if (id) $(id).classList.add("open");
+}
+document.querySelectorAll("[data-close]").forEach(b =>
+  b.addEventListener("click", () => { sfxClick(); openPanel(null); }));
+
+function clickBook(color) {
+  if (S.drawerOpen) { say("The four logbooks rest in harbour-flag order. The desk has already answered."); return; }
+  if (color === BOOK_ORDER[S.bookProgress]) {
+    S.bookProgress++; sfxClick(); tone(420 + S.bookProgress * 90, 0.16, "triangle", 0.12);
+    if (S.bookProgress === BOOK_ORDER.length) {
+      S.drawerOpen = true; sfxUnlock();
+      say("Crimson, teal, amber, violet. Somewhere in the desk, a drawer clicks open!");
+      objective("take what the open drawer is hiding.");
+    } else {
+      say("The " + color + " logbook slides out with a soft thunk. (" + S.bookProgress + " of 4)");
+    }
+  } else {
+    S.bookProgress = 0; sfxError();
+    say("A dull clunk. The shelf resets. The keeper's note knows the right order.");
+  }
+}
+
+function handleHotspot(id) {
+  if (S.won) return;
+  S.started = true;
+  if (id.startsWith("book-")) return clickBook(id.slice(5));
+  switch (id) {
+    case "shelf":
+      say("Decades of logbooks, smelling of salt and lamp oil. Four spines are brighter than the rest.");
+      break;
+    case "painting":
+      sfxClick();
+      say("A ship riding out the storm, guided home. Under the painted lamp, a tiny clock reads 11:47.");
+      break;
+    case "window":
+      sfxThunder();
+      say("Rain hammers the glass. Far out, one small ship-light waits for your lantern.");
+      break;
+    case "lantern":
+      sfxClick();
+      say("The brass lantern burns low and brave. It will need the keeper, not a key.");
+      break;
+    case "desk":
+      say("Charts, tide tables, and a mug gone cold. The keeper left in a hurry.");
+      break;
+    case "note":
+      if (!S.noteRead) {
+        S.noteRead = true; give("note"); sfxPickup();
+        say("You take the keeper's note. Harbour flags, logbooks, and a remembering desk.");
+        objective("shelve the four coloured logbooks in the note's order.");
+      } else say("Crimson, sea-teal, amber, violet. The note is safe in your inventory.");
+      openPanel("notePanel");
+      break;
+    case "drawer":
+      if (!S.drawerOpen) { sfxError(); say("Locked fast, with no keyhole at all. The desk is waiting to be told something."); }
+      else if (!S.drawerLooted) {
+        S.drawerLooted = true; give("screwdriver"); sfxPickup();
+        say("Inside the drawer: a sturdy screwdriver, still warm from the lantern light.");
+        objective("find a screwed panel. The clock looks promising.");
+      } else say("The drawer holds only pencil stubs and a smell of cedar.");
+      break;
+    case "clock":
+      if (!S.clockPanelOff) {
+        if (has("screwdriver")) {
+          S.clockPanelOff = true; S.selected = null; renderInventory(); sfxUnlock();
+          say("Four screws turn easily. Behind the panel: a brass dial lock, waiting for an hour.");
+          objective("set the clock dial to the hour in the painting.");
+          openPanel("clockPanel"); syncDial();
+        } else { sfxError(); say("A panel is screwed shut beneath the pendulum. The dial lock hides behind it."); }
+      } else if (!S.clockSolved) { openPanel("clockPanel"); syncDial(); sfxClick(); }
+      else if (!S.batteryTaken) {
+        S.batteryTaken = true; give("battery"); sfxPickup(); sfxBell();
+        say("The compartment springs open. A fresh battery, heavy as a promise.");
+        objective("power something. The radio's UV lantern is dead without it.");
+      } else say("The clock ticks contentedly at 11:47, the hour the light held.");
+      break;
+    case "radio":
+      if (S.uvOn) { sfxClick(); say("Violet light spills across the wall. The numbers 7 3 9 1 glow in the keeper's hand."); }
+      else if (has("battery")) {
+        S.uvOn = true; S.selected = null; renderInventory(); sfxUnlock(); tone(1180, 0.3, "sine", 0.1);
+        say("The battery clicks in. The UV lantern hums, and violet writing blooms on the wall: 7 3 9 1.");
+        objective("open the safe. Four digits, in violet.");
+      } else { sfxError(); say("A ship's radio with a UV lantern wired to it. Dead. It wants a battery."); }
+      break;
+    case "safe":
+      if (!S.safeOpen) { openPanel("keypadPanel"); renderKeypad(); sfxClick();
+        say("Four digits. The keeper's thumb wore them smooth."); }
+      else if (!S.keyTaken) {
+        S.keyTaken = true; give("key"); sfxPickup(); sfxBell();
+        say("Inside the safe, on green felt: the brass key to the iron door.");
+        objective("unlock the iron door and light the lantern.");
+      } else say("The safe stands open and empty. Its work is done.");
+      break;
+    case "door":
+      if (has("key")) winGame();
+      else { sfxError(); sfxCreak();
+        say("The padlock is cold and enormous. Its brass key must be somewhere in this room."); }
+      break;
+  }
+}
+
+function winGame() {
+  S.doorOpen = true; S.won = true; S.selected = null;
+  renderInventory(); openPanel("winPanel"); sfxWin();
+  const stars = S.seconds <= 300 && S.hints >= 2 ? 3 : (S.seconds <= 600 ? 2 : 1);
+  $("winStars").textContent = "\u2605".repeat(stars) + "\u2606".repeat(3 - stars);
+  $("winTime").textContent = "Escape time: " + fmt(S.seconds) +
+    " \u00B7 hints left: " + S.hints;
+  $("winRating").textContent = "Rating: " +
+    (stars === 3 ? "Keeper of the Light" : stars === 2 ? "Steady Hand at the Lamp" : "Safe Harbour, Just in Time");
+  say("The brass key turns. Dawn, stairs, and the great lantern waiting above.");
+  objective("escaped. The light is lit.");
+}
+
+/* ---------------- keypad ---------------- */
+const kpGrid = $("kpGrid");
+["1","2","3","4","5","6","7","8","9","C","0","Enter"].forEach(k => {
+  const b = document.createElement("button");
+  b.textContent = k; if (k.length > 1) b.className = "wide";
+  b.onclick = () => { initAudio(); pressKey(k); };
+  kpGrid.appendChild(b);
+});
+function renderKeypad() {
+  $("kpDisplay").textContent = (S.kpEntry + "____").slice(0, 4);
+}
+function pressKey(k) {
+  if (k === "C") { S.kpEntry = ""; sfxClick(); }
+  else if (k === "Enter") {
+    if (S.kpEntry === CODE) {
+      S.safeOpen = true; S.kpEntry = ""; renderInventory(); sfxUnlock(); sfxBell();
+      openPanel(null);
+      say("7391. The safe sighs open. Something brass glints inside. Click the safe.");
+      objective("take what the safe was guarding.");
+    } else {
+      S.kpEntry = ""; sfxError();
+      say("A harsh buzz. Wrong code. Violet light remembers the right one.");
+    }
+  } else if (S.kpEntry.length < 4) {
+    S.kpEntry += k; tone(700 + Number(k) * 40, 0.07, "square", 0.06);
+    if (S.kpEntry.length === 4) { renderKeypad(); setTimeout(() => pressKey("Enter"), 260); return; }
+  }
+  renderKeypad();
+}
+
+/* ---------------- clock dial ---------------- */
+function syncDial() {
+  $("hVal").textContent = String(S.dial.h).padStart(2, "0");
+  $("mVal").textContent = String(S.dial.m).padStart(2, "0");
+}
+[["hUp", "h", 1], ["hDown", "h", -1], ["mUp", "m", 1], ["mDown", "m", -1]].forEach(cfg => {
+  $(cfg[0]).onclick = () => {
+    initAudio(); sfxClick();
+    if (cfg[1] === "h") S.dial.h = ((S.dial.h - 1 + cfg[2] + 12) % 12) + 1;
+    else S.dial.m = (S.dial.m + cfg[2] + 60) % 60;
+    syncDial();
+  };
+});
+$("clockSet").onclick = () => {
+  initAudio();
+  if (S.dial.h === CLOCK_TARGET.h && S.dial.m === CLOCK_TARGET.m) {
+    S.clockSolved = true; renderInventory(); openPanel(null); sfxBell(); sfxUnlock();
+    say("11:47. Gears sigh, a bell tolls once, and a compartment opens beneath the pendulum.");
+    objective("take what the clock was hiding.");
+  } else {
+    sfxError();
+    say("The gears grind and refuse. The painting remembers a different hour.");
+  }
+};
+
+/* ---------------- hints / restart / keyboard ---------------- */
+function hintText() {
+  if (!S.noteRead) return "Start at the desk. The keeper left a note in plain sight.";
+  if (!S.drawerOpen) return "Click the four coloured logbooks: crimson, sea-teal, amber, violet.";
+  if (!S.drawerLooted) return "The desk drawer is open now. Click it.";
+  if (!S.clockPanelOff) return "Select the screwdriver, then click the clock's screwed panel.";
+  if (!S.clockSolved) return "The painting's tiny clock reads 11:47. Set the dial to that hour.";
+  if (!S.batteryTaken) return "The clock compartment is open. Click the clock to take the battery.";
+  if (!S.uvOn) return "Put the battery in the radio's UV lantern on the desk.";
+  if (!S.safeOpen) return "Violet writing on the wall: 7 3 9 1. Type it on the safe keypad.";
+  if (!S.keyTaken) return "The safe is open. Click it to take the brass key.";
+  return "Use the brass key on the iron door's padlock.";
+}
+function useHint() {
+  initAudio();
+  if (S.hints <= 0) { sfxError(); say("No hints left. Trust the room: everything you need is in plain sight."); return; }
+  S.hints--; renderInventory(); tone(1046, 0.2, "triangle", 0.1);
+  say("Hint: " + hintText());
+}
+function restart() {
+  S = freshState(); openPanel(null); renderInventory(); renderKeypad(); syncDial();
+  $("timer").innerHTML = "&#9201; 00:00";
+  objective("search the study and escape.");
+  say("The iron door has slammed shut behind you. The storm is rising, and the lantern must be lit by dawn.");
+  sfxCreak();
+}
+$("hintBtn").onclick = useHint;
+$("restartBtn").onclick = () => { initAudio(); restart(); };
+$("playAgain").onclick = () => { initAudio(); restart(); };
+document.addEventListener("keydown", e => {
+  const keypadOpen = $("keypadPanel").classList.contains("open");
+  if (e.key === "h" || e.key === "H") useHint();
+  else if (e.key === "r" || e.key === "R") { initAudio(); restart(); }
+  else if (e.key === "Escape") openPanel(null);
+  else if (keypadOpen && /^[0-9]$/.test(e.key)) { initAudio(); pressKey(e.key); }
+  else if (keypadOpen && e.key === "Backspace") { initAudio(); pressKey("C"); }
+  else if (keypadOpen && e.key === "Enter") { initAudio(); pressKey("Enter"); }
+});
+
+/* ---------------- pointer ---------------- */
+function canvasPos(e) {
+  const r = cv.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H,
+           cx: e.clientX, cy: e.clientY };
+}
+cv.addEventListener("mousemove", e => {
+  const p = canvasPos(e);
+  S.hover = hotspotAt(p.x, p.y);
+  if (S.hover) {
+    tipEl.style.display = "block";
+    tipEl.textContent = S.hover.label;
+    tipEl.style.left = (p.cx + 16) + "px";
+    tipEl.style.top = (p.cy + 18) + "px";
+    cv.style.cursor = "pointer";
+  } else { tipEl.style.display = "none"; cv.style.cursor = "default"; }
+});
+cv.addEventListener("mouseleave", () => { S.hover = null; tipEl.style.display = "none"; });
+cv.addEventListener("click", e => {
+  initAudio();
+  const p = canvasPos(e), hsp = hotspotAt(p.x, p.y);
+  if (hsp) handleHotspot(hsp.id);
+  else { S.started = true; sfxClick(); }
+});
+
+/* ---------------- screenshot states: ?shot=start|play|end ---------------- */
+function applyShot(mode) {
+  if (mode === "play") {
+    S.noteRead = true; S.drawerOpen = true; S.drawerLooted = true;
+    S.clockPanelOff = true; S.clockSolved = true; S.batteryTaken = true;
+    S.uvOn = true; S.bookProgress = 4; S.seconds = 277; S.hints = 2;
+    S.dial = { h: 11, m: 47 }; S.inv = ["note", "screwdriver", "battery"];
+    S.kpEntry = "73";
+    objective("open the safe. Four digits, in violet.");
+    say("Violet writing blooms on the wall: 7 3 9 1. The safe keypad waits.");
+    renderInventory(); renderKeypad(); openPanel("keypadPanel");
+    $("timer").innerHTML = "&#9201; 04:37";
+  } else if (mode === "end") {
+    S.noteRead = true; S.drawerOpen = true; S.drawerLooted = true;
+    S.clockPanelOff = true; S.clockSolved = true; S.batteryTaken = true;
+    S.uvOn = true; S.safeOpen = true; S.keyTaken = true;
+    S.doorOpen = true; S.won = true; S.bookProgress = 4;
+    S.seconds = 372; S.hints = 2; S.dial = { h: 11, m: 47 };
+    S.inv = ["note", "screwdriver", "key"];
+    renderInventory(); openPanel("winPanel");
+    $("winStars").textContent = "\u2605\u2605\u2605";
+    $("winTime").textContent = "Escape time: 06:12 \u00B7 hints left: 2";
+    $("winRating").textContent = "Rating: Keeper of the Light";
+    $("timer").innerHTML = "&#9201; 06:12";
+    objective("escaped. The light is lit.");
+    say("The brass key turns. Dawn, stairs, and the great lantern waiting above.");
+  } else {
+    renderInventory();
+  }
+}
+renderInventory(); renderKeypad(); syncDial();
+applyShot(new URLSearchParams(location.search).get("shot") || "start");
+drawRoom(performance.now());
+(function loop(t) { drawRoom(t || 0); requestAnimationFrame(loop); })(0);
+</script>
+</body>
+</html>
